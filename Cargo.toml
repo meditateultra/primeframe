@@ -1,0 +1,53 @@
+[package]
+name = "primeframe"
+version = "0.2.4"
+edition = "2024"
+description = "Local-first photo culling with NIMA MobileNet"
+license = "MIT"
+
+[dependencies]
+anyhow = "1.0"
+async-lock = "3"
+bk-tree = "0.5"
+chrono = { version = "0.4", features = ["serde"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+image_hasher = "3.0"
+jpeg-decoder = { version = "0.3", default-features = false }
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+libc = "=0.2.177"
+ndarray = "0.16"
+ort = { version = "2.0.0-rc.15", features = ["download-binaries"] }
+rayon = "1.11"
+rfd = "0.15"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+semver = "1.0"
+ureq = "3"
+walkdir = "2.5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui = { version = "0.2.2", default-features = false, features = ["font-kit", "wayland"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui = { version = "0.2.2", features = ["runtime_shaders"] }
+ort = { version = "2.0.0-rc.15", features = ["coreml"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+gpui = { version = "0.2.2", default-features = false, features = ["runtime_shaders"] }
+ort = { version = "2.0.0-rc.15", features = ["directml"] }
+
+[build-dependencies]
+embed-resource = "3.0"
+
+[dev-dependencies]
+gpui = { version = "0.2.2", default-features = false, features = ["test-support"] }
+tempfile = "3.23"
+
+# gpui 0.2.2 在系统键盘布局变更通知里直接 `borrow_mut()`，通知若在 App 已借用时
+# 送达（应用激活切换输入法等场景）会 panic 并 abort。vendor 版本用 `try_borrow_mut`
+# 规避，见 vendor/gpui/src/app.rs。
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }
+
+[profile.release]
+strip = true

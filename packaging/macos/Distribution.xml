@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>PrimeFrame</title>
+    <welcome file="Welcome.txt" mime-type="text/plain"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <allowed-os-versions>
+        <os-version min="11.0"/>
+    </allowed-os-versions>
+    <choices-outline>
+        <line choice="primeframe"/>
+    </choices-outline>
+    <choice id="primeframe" title="PrimeFrame" visible="false">
+        <pkg-ref id="com.primeframe.app"/>
+    </choice>
+    <pkg-ref id="com.primeframe.app" onConclusion="none">PrimeFrame-component.pkg</pkg-ref>
+</installer-gui-script>

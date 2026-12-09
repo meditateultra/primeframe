@@ -1,0 +1,8 @@
+PrimeFrame · 筛选精彩相片
+
+安装程序会将 PrimeFrame 安装到“应用程序”目录。
+安装完成后，打开 PrimeFrame 即可选择照片目录并开始筛选。
+
+本安装包已包含 NIMA MobileNet 模型和推理引擎，无需安装 Rust、Python、ONNX Runtime 或其他开发工具，也无需联网下载模型。
+
+适用于 Apple Silicon（M 系列芯片）Mac，要求 macOS 11 或更新版本。

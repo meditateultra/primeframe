@@ -1,0 +1,31 @@
+# Rust
+/target/
+/dist/
+/.screenshots/
+**/*.rs.bk
+
+# NIMA model export
+/.model-cache/
+/.venv/
+/venv/
+__pycache__/
+*.py[cod]
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Editors
+/.idea/
+/.vscode/
+*.swp
+*.swo
+
+# macOS
+.DS_Store
+._*
+
+# Windows
+Thumbs.db
+Desktop.ini
