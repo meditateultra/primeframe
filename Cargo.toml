@@ -1,6 +1,6 @@
 [package]
 name = "primeframe"
-version = "0.2.4"
+version = "1.0.0"
 edition = "2024"
 description = "Local-first photo culling with NIMA MobileNet"
 license = "MIT"
@@ -13,7 +13,6 @@ chrono = { version = "0.4", features = ["serde"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 image_hasher = "3.0"
 jpeg-decoder = { version = "0.3", default-features = false }
-keyring = { version = "3", features = ["apple-native", "windows-native"] }
 libc = "=0.2.177"
 ndarray = "0.16"
 ort = { version = "2.0.0-rc.15", features = ["download-binaries"] }

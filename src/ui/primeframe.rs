@@ -62,7 +62,6 @@ pub struct PrimeFrame {
     pub(super) settings_focus: FocusHandle,
     pub(super) settings_previous_focus: Option<FocusHandle>,
     pub(super) update_status: UpdateStatus,
-    pub(super) github_connected: bool,
     _appearance_subscription: Subscription,
 }
 
@@ -80,17 +79,14 @@ impl PrimeFrame {
         let auto_check = settings.auto_check_updates && !cfg!(test);
         if auto_check {
             cx.spawn(async move |this, cx| {
-                let (connected, status) = cx
+                let status = cx
                     .background_executor()
                     .spawn(async {
-                        let connected = updater::read_token().ok().flatten().is_some();
-                        let status = updater::check()
-                            .unwrap_or_else(|error| UpdateStatus::Failed(error.to_string()));
-                        (connected, status)
+                        updater::check()
+                            .unwrap_or_else(|error| UpdateStatus::Failed(error.to_string()))
                     })
                     .await;
                 this.update(cx, |this, cx| {
-                    this.github_connected = connected;
                     this.update_status = status;
                     cx.notify();
                 })
@@ -135,7 +131,6 @@ impl PrimeFrame {
                 None if auto_check => UpdateStatus::Checking,
                 None => UpdateStatus::NotChecked,
             },
-            github_connected: false,
             _appearance_subscription: appearance_subscription,
         }
     }

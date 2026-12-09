@@ -16,23 +16,6 @@ impl PrimeFrame {
         self.cancel_similarity_interaction();
         self.settings_open = true;
         window.focus(&self.settings_focus);
-        if self.update_status != UpdateStatus::Checking {
-            cx.spawn(async |this, cx| {
-                let result = cx
-                    .background_executor()
-                    .spawn(async { updater::read_token() })
-                    .await;
-                this.update(cx, |this, cx| {
-                    match result {
-                        Ok(token) => this.github_connected = token.is_some(),
-                        Err(error) => this.update_status = UpdateStatus::Failed(error.to_string()),
-                    }
-                    cx.notify();
-                })
-                .ok();
-            })
-            .detach();
-        }
         cx.notify();
     }
 
@@ -61,41 +44,6 @@ impl PrimeFrame {
                 .await;
             this.update(cx, |this, cx| {
                 this.update_status = status;
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn connect_github(&mut self, cx: &mut Context<Self>) {
-        if self.update_status == UpdateStatus::Checking {
-            return;
-        }
-        let Some(token) = cx.read_from_clipboard().and_then(|item| item.text()) else {
-            self.update_status = UpdateStatus::Failed("请先复制 GitHub 授权令牌".into());
-            cx.notify();
-            return;
-        };
-        self.update_status = UpdateStatus::Checking;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let status = updater::check_with_token(&token)?;
-                    updater::store_token(token.trim())?;
-                    Ok::<_, anyhow::Error>(status)
-                })
-                .await;
-            this.update(cx, |this, cx| {
-                match result {
-                    Ok(status) => {
-                        this.github_connected = true;
-                        this.update_status = status;
-                    }
-                    Err(error) => this.update_status = UpdateStatus::Failed(error.to_string()),
-                }
                 cx.notify();
             })
             .ok();
@@ -200,46 +148,6 @@ impl PrimeFrame {
                                 }, |row, url| row.child(action_button("下载新版本", false, colors)
                                     .id("download-update")
                                     .on_click(move |_, _, cx| cx.open_url(&url)))),
-                        )
-                        .child(
-                            div().pt_4().border_t_1().border_color(rgb(colors.border))
-                                .flex().flex_col().gap_3()
-                                .child(div().text_sm().child(if self.github_connected {
-                                    "GitHub 更新 · 已授权"
-                                } else { "GitHub 更新 · 未授权" }))
-                                .child(div().text_xs().text_color(rgb(colors.muted)).child(
-                                    "创建仅限 meditateultra/primeframe 仓库的令牌，授予 Contents 只读权限。复制令牌后点击“粘贴并授权”，保存到 macOS 钥匙串或 Windows 凭据管理器。"
-                                ))
-                                .child(div().flex().gap_2()
-                                    .child(action_button("创建令牌", false, colors)
-                                        .id("create-github-token")
-                                        .on_click(|_, _, cx| cx.open_url(updater::TOKEN_URL)))
-                                    .child(action_button("粘贴并授权", false, colors)
-                                        .id("connect-github")
-                                        .when(checking, |button| button.opacity(0.5))
-                                        .on_click(cx.listener(|this, _, _, cx| this.connect_github(cx))))
-                                    .when(self.github_connected, |row| row.child(
-                                        action_button("清除授权", false, colors)
-                                            .id("disconnect-github")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                if this.update_status == UpdateStatus::Checking { return; }
-                                                this.update_status = UpdateStatus::Checking;
-                                                cx.notify();
-                                                cx.spawn(async |this, cx| {
-                                                    let result = cx.background_executor().spawn(async { updater::clear_token() }).await;
-                                                    this.update(cx, |this, cx| {
-                                                        match result {
-                                                            Ok(()) => {
-                                                                this.github_connected = false;
-                                                                this.update_status = UpdateStatus::AuthorizationRequired;
-                                                            }
-                                                            Err(error) => this.update_status = UpdateStatus::Failed(error.to_string()),
-                                                        }
-                                                        cx.notify();
-                                                    }).ok();
-                                                }).detach();
-                                            })),
-                                    ))),
                         )
                         .child(div().text_xs().text_color(rgb(colors.muted)).child(
                             "发现新版本后打开 GitHub 下载对应安装包。照片评分和筛选始终在本机完成。"

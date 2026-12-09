@@ -6,14 +6,13 @@ use serde::Deserialize;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const RELEASES_URL: &str = "https://github.com/meditateultra/primeframe/releases";
-pub const TOKEN_URL: &str = "https://github.com/settings/personal-access-tokens/new";
 const LATEST_URL: &str = "https://api.github.com/repos/meditateultra/primeframe/releases/latest";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateStatus {
     NotChecked,
     Checking,
-    AuthorizationRequired,
+    NoRelease,
     Current,
     Available { version: String, url: String },
     Failed(String),
@@ -24,7 +23,7 @@ impl UpdateStatus {
         match self {
             Self::NotChecked => "尚未检查更新".into(),
             Self::Checking => "正在检查更新…".into(),
-            Self::AuthorizationRequired => "请先授权检查 GitHub 更新".into(),
+            Self::NoRelease => "暂未发布版本".into(),
             Self::Current => "已是最新版本".into(),
             Self::Available { version, .. } => format!("发现新版本 {version}"),
             Self::Failed(error) => format!("检查失败：{error}"),
@@ -32,66 +31,34 @@ impl UpdateStatus {
     }
 }
 
-fn credential() -> Result<keyring::Entry> {
-    keyring::Entry::new("com.primeframe.updates", "github").context("无法访问系统凭据存储")
-}
-
-pub fn read_token() -> Result<Option<String>> {
-    match credential()?.get_password() {
-        Ok(token) => Ok(Some(token)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => bail!("无法读取系统中保存的 GitHub 授权"),
-    }
-}
-
-pub fn store_token(token: &str) -> Result<()> {
-    credential()?
-        .set_password(token)
-        .context("无法将 GitHub 授权保存到系统凭据存储")
-}
-
-pub fn clear_token() -> Result<()> {
-    match credential()?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => bail!("无法清除 GitHub 授权"),
-    }
-}
-
 pub fn check() -> Result<UpdateStatus> {
-    let Some(token) = read_token()? else {
-        return Ok(UpdateStatus::AuthorizationRequired);
-    };
-    check_with_token(&token)
+    check_at_url(LATEST_URL)
 }
 
-pub fn check_with_token(token: &str) -> Result<UpdateStatus> {
-    let token = token.trim();
-    if token.is_empty() || token.chars().any(char::is_whitespace) {
-        bail!("令牌为空或包含空白字符");
-    }
+fn check_at_url(url: &str) -> Result<UpdateStatus> {
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15)))
         .max_redirects(0)
         .build();
     let agent: ureq::Agent = config.into();
-    let mut response = agent
-        .get(LATEST_URL)
+    let response = agent
+        .get(url)
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
         .header(
             "User-Agent",
             concat!("PrimeFrame/", env!("CARGO_PKG_VERSION")),
         )
-        .header("Authorization", &format!("Bearer {token}"))
-        .call()
-        .map_err(|error| match error {
-            ureq::Error::StatusCode(401 | 403 | 404) => {
-                anyhow::anyhow!("GitHub 授权无效、权限不足或尚无可访问的发布版本")
-            }
-            ureq::Error::StatusCode(code) => anyhow::anyhow!("GitHub 返回 HTTP {code}"),
-            _ => anyhow::anyhow!("无法连接 GitHub，请检查网络后重试"),
-        })?;
-    // Read a bounded response and never display HTTP headers or tokens in an error.
+        .call();
+    let mut response = match response {
+        Ok(response) => response,
+        Err(ureq::Error::StatusCode(404)) => return Ok(UpdateStatus::NoRelease),
+        Err(ureq::Error::StatusCode(403 | 429)) => {
+            bail!("GitHub 暂时限制请求，请稍后重试");
+        }
+        Err(ureq::Error::StatusCode(code)) => bail!("GitHub 返回 HTTP {code}"),
+        Err(_) => bail!("无法连接 GitHub，请检查网络后重试"),
+    };
     let bytes = response
         .body_mut()
         .with_config()
@@ -201,13 +168,65 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires PRIMEFRAME_UPDATE_TEST_TOKEN with private repository read access"]
-    fn checks_the_private_release_with_real_github_authorization() {
-        let token = std::env::var("PRIMEFRAME_UPDATE_TEST_TOKEN").expect("test token is required");
-        let status = check_with_token(&token).unwrap();
+    #[ignore = "requires network access to GitHub"]
+    fn checks_the_public_release_without_authorization() {
+        let status = check().unwrap();
         assert!(matches!(
             status,
-            UpdateStatus::Current | UpdateStatus::Available { .. }
+            UpdateStatus::NoRelease | UpdateStatus::Current | UpdateStatus::Available { .. }
         ));
+    }
+
+    #[test]
+    fn public_checks_handle_releases_missing_releases_and_rate_limits_without_credentials() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        for (code, body) in [
+            (200, release("9.0.0").to_string()),
+            (404, "{}".into()),
+            (403, "{}".into()),
+            (429, "{}".into()),
+            (500, "{}".into()),
+            (200, "{}".into()),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/releases/latest", listener.local_addr().unwrap());
+            let valid_release = body != "{}";
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut request = Vec::new();
+                let mut buffer = [0; 1024];
+                while !request.windows(4).any(|bytes| bytes == b"\r\n\r\n") {
+                    let count = stream.read(&mut buffer).unwrap();
+                    assert!(count > 0);
+                    request.extend_from_slice(&buffer[..count]);
+                }
+                let request = String::from_utf8(request).unwrap().to_lowercase();
+                assert!(request.starts_with("get /releases/latest "));
+                assert!(request.contains("user-agent: primeframe/"));
+                assert!(!request.contains("authorization:"));
+                write!(
+                    stream,
+                    "HTTP/1.1 {code} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            });
+            let result = check_at_url(&url);
+            server.join().unwrap();
+            match code {
+                200 if valid_release => assert!(matches!(
+                    result.unwrap(),
+                    UpdateStatus::Available { version, .. } if version == "9.0.0"
+                )),
+                404 => assert_eq!(result.unwrap(), UpdateStatus::NoRelease),
+                403 | 429 => assert!(result.unwrap_err().to_string().contains("稍后重试")),
+                _ => assert!(result.is_err()),
+            }
+        }
     }
 }
