@@ -76,9 +76,16 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            notes_file="release-notes/$RELEASE_TAG.md"
+            notes_args=(--generate-notes)
+            if [[ -f "$notes_file" ]]; then
+              notes_args=(--notes-file "$notes_file")
+            fi
             gh release create "$RELEASE_TAG" \
               --verify-tag \
               --title "PrimeFrame $RELEASE_TAG" \
-              --generate-notes
+              "${notes_args[@]}" \
+              dist/*.pkg dist/*-Setup.exe
+          else
+            gh release upload "$RELEASE_TAG" dist/*.pkg dist/*-Setup.exe --clobber
           fi
-          gh release upload "$RELEASE_TAG" dist/*.pkg dist/*-Setup.exe --clobber

@@ -1,6 +1,6 @@
 [package]
 name = "primeframe"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 description = "Local-first photo culling with NIMA MobileNet"
 license = "MIT"

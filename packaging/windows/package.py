@@ -79,9 +79,10 @@ def main():
             "REDIST": redist,
             "UNINSTALL_FILES": uninstall_files,
         }
-        prefix = "/D" if os.name == "nt" else "-D"
+        prefix = "/" if os.name == "nt" else "-"
         subprocess.run(
-            [args.makensis, *(f"{prefix}{key}={value}" for key, value in definitions.items()),
+            [args.makensis, f"{prefix}INPUTCHARSET", "UTF8",
+             *(f"{prefix}D{key}={value}" for key, value in definitions.items()),
              str(root / "packaging/windows/installer.nsi")],
             cwd=root, check=True,
         )
